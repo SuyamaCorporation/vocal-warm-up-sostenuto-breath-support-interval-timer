@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>発声練習 インターバルタイマー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @keyframes breathe-in { from{transform:scale(0.6);opacity:0.5} to{transform:scale(1);opacity:1} }
+  @keyframes breathe-hold { from{transform:scale(1)} to{transform:scale(1)} }
+  @keyframes breathe-out { from{transform:scale(1);opacity:1} to{transform:scale(0.6);opacity:0.5} }
+  @keyframes breathe-rest { from{transform:scale(0.6)} to{transform:scale(0.6)} }
+  .breath-circle { transition: all 0.3s ease; }
+  .stage-active { border-left: 4px solid #8b5cf6; background: linear-gradient(to right, #ede9fe, white); }
+  .progress-bar { transition: width 0.5s linear; }
+</style>
+</head>
+<body class="bg-gradient-to-br from-purple-50 to-indigo-100 min-h-screen" role="main">
+<div class="max-w-2xl mx-auto p-4">
+  <header class="text-center mb-6">
+    <h1 class="text-3xl font-bold text-purple-900">発声練習 インターバルタイマー</h1>
+    <p class="text-purple-700 mt-1">声楽・合唱のウォームアップをステージ別管理</p>
+  </header>
+
+  <!-- ボックスブリージングビジュアル -->
+  <div class="bg-white rounded-2xl shadow-lg p-6 mb-6" id="breathing-panel">
+    <h2 class="text-center text-lg font-semibold text-gray-700 mb-4">ボックスブリージング ガイド</h2>
+    <div class="flex flex-col items-center">
+      <div class="relative flex items-center justify-center mb-4" style="width:200px;height:200px;">
+        <!-- 外側の四角 -->
+        <svg viewBox="0 0 200 200" width="200" height="200" class="absolute top-0 left-0" role="img" aria-label="ボックスブリージングビジュアル">
+          <rect x="10" y="10" width="180" height="180" fill="none" stroke="#e9d5ff" stroke-width="4" rx="10"/>
+          <rect x="10" y="10" width="180" height="180" fill="none" stroke="#8b5cf6" stroke-width="4" rx="10"
+            stroke-dasharray="720" id="box-progress-line"
+            style="stroke-dashoffset:720;transition:stroke-dashoffset 1s linear;" />
+          <!-- 4辺のラベル -->
+          <text x="100" y="6" text-anchor="middle" fill="#8b5cf6" font-size="10" font-weight="bold">吸気</text>
+          <text x="197" y="105" text-anchor="middle" fill="#7c3aed" font-size="10" font-weight="bold" transform="rotate(90,197,105)">保持</text>
+          <text x="100" y="198" text-anchor="middle" fill="#6d28d9" font-size="10" font-weight="bold">呼気</text>
+          <text x="3" y="105" text-anchor="middle" fill="#5b21b6" font-size="10" font-weight="bold" transform="rotate(-90,3,105)">休息</text>
+        </svg>
+        <!-- 中心の円 -->
+        <div class="breath-circle rounded-full flex items-center justify-center z-10"
+          id="breath-circle"
+          style="width:100px;height:100px;background:linear-gradient(135deg,#c4b5fd,#818cf8);">
+          <div class="text-center">
+            <div class="text-3xl font-bold text-white" id="breath-count">4</div>
+            <div class="text-xs text-purple-100" id="breath-phase">準備</div>
+          </div>
+        </div>
+      </div>
+      <div class="text-center">
+        <p class="text-lg font-semibold text-purple-800" id="breath-instruction">開始ボタンを押してください</p>
+        <p class="text-sm text-purple-500 mt-1">各フェーズ 4秒</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ステージリスト -->
+  <div class="bg-white rounded-2xl shadow-lg p-6 mb-6">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-semibold text-gray-700">ウォームアップ ステージ</h2>
+      <span class="text-sm text-gray-500" id="session-time-display">合計: 0分経過</span>
+    </div>
+    <div class="space-y-2" id="stages-list" role="list" aria-label="ウォームアップステージ一覧">
+    </div>
+  </div>
+
+  <!-- コントロール -->
+  <div class="bg-white rounded-2xl shadow-lg p-6">
+    <div class="flex gap-3 justify-center mb-4 flex-wrap">
+      <button onclick="startSession()" id="btn-start"
+        class="px-6 py-3 bg-purple-600 text-white rounded-xl font-semibold hover:bg-purple-700 transition-all focus:outline-none focus:ring-2 focus:ring-purple-500"
+        aria-label="セッション開始">▶ セッション開始</button>
+      <button onclick="pauseSession()" id="btn-pause" disabled
+        class="px-6 py-3 bg-yellow-500 text-white rounded-xl font-semibold hover:bg-yellow-600 transition-all focus:outline-none focus:ring-2 focus:ring-yellow-400 disabled:opacity-40"
+        aria-label="一時停止">⏸ 一時停止</button>
+      <button onclick="stopSession()" id="btn-stop" disabled
+        class="px-6 py-3 bg-red-500 text-white rounded-xl font-semibold hover:bg-red-600 transition-all focus:outline-none focus:ring-2 focus:ring-red-400 disabled:opacity-40"
+        aria-label="停止・リセット">■ 停止</button>
+    </div>
+    <!-- 現在のステージ表示 -->
+    <div class="bg-purple-50 rounded-xl p-4" id="current-stage-display">
+      <p class="text-center text-purple-700 font-medium" id="current-stage-name">セッション未開始</p>
+      <div class="mt-2 bg-purple-200 rounded-full h-3" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" id="stage-progress-bar-wrap">
+        <div class="bg-purple-600 h-3 rounded-full progress-bar" style="width:0%" id="stage-progress-bar"></div>
+      </div>
+      <div class="flex justify-between text-xs text-purple-600 mt-1">
+        <span id="stage-elapsed">0秒</span>
+        <span id="stage-remaining">--</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const stages = [
+  { name: "ブレス呼吸", emoji: "🌬️", duration: 120, desc: "ボックスブリージング x 7サイクル（呼吸筋をほぐす）", color: "#7c3aed" },
+  { name: "共鳴確認", emoji: "🎵", duration: 90, desc: "ハミング・チェスト→ヘッドレゾナンス確認", color: "#2563eb" },
+  { name: "レンジ拡張", emoji: "📢", duration: 120, desc: "スケール練習（低音→高音→低音）・ファルセット移行確認", color: "#059669" },
+  { name: "語句練習", emoji: "🗣️", duration: 90, desc: "母音・子音の明瞭化・アーティキュレーション練習", color: "#d97706" },
+];
+
+let sessionTimer = null;
+let breathTimer = null;
+let sessionElapsed = 0;
+let currentStageIdx = 0;
+let stageElapsed = 0;
+let isRunning = false;
+let isPaused = false;
+
+// ボックスブリージング状態
+const breathPhases = [
+  { name: "吸気", label: "息を吸う", duration: 4, scale: "1.1" },
+  { name: "保持", label: "止める", duration: 4, scale: "1.1" },
+  { name: "呼気", label: "息を吐く", duration: 4, scale: "0.8" },
+  { name: "休息", label: "休む", duration: 4, scale: "0.8" },
+];
+let breathPhaseIdx = 0;
+let breathCount = 4;
+let breathRunning = false;
+
+function escapeHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+}
+
+function renderStages() {
+  const list = document.getElementById('stages-list');
+  list.innerHTML = stages.map((s, i) => {
+    const isActive = isRunning && i === currentStageIdx;
+    const isDone = isRunning && i < currentStageIdx;
+    return `<div class="flex items-start gap-3 p-3 rounded-xl transition-all ${isActive ? 'stage-active' : isDone ? 'bg-green-50' : 'bg-gray-50'}" role="listitem">
+      <div class="text-2xl">${escapeHtml(s.emoji)}</div>
+      <div class="flex-1">
+        <div class="flex items-center gap-2">
+          <span class="font-semibold text-gray-800">${escapeHtml(s.name)}</span>
+          <span class="text-xs text-gray-500">${Math.floor(s.duration/60)}分${s.duration%60 ? (s.duration%60)+'秒' : ''}</span>  <!-- xss-ok: 数値のみ -->
+          ${isDone ? '<span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">完了</span>' : ''}
+          ${isActive ? '<span class="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full animate-pulse">進行中</span>' : ''}
+        </div>
+        <p class="text-sm text-gray-500 mt-0.5">${escapeHtml(s.desc)}</p>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateCurrentStageDisplay() {
+  if(!isRunning) return;
+  const s = stages[currentStageIdx];
+  const pct = Math.min(100, (stageElapsed / s.duration) * 100);
+  document.getElementById('current-stage-name').textContent = `${s.emoji} ${s.name}`;
+  document.getElementById('stage-elapsed').textContent = `${stageElapsed}秒経過`;
+  document.getElementById('stage-remaining').textContent = `残り${s.duration - stageElapsed}秒`;
+  const bar = document.getElementById('stage-progress-bar');
+  bar.style.width = pct + '%';
+  document.getElementById('stage-progress-bar-wrap').setAttribute('aria-valuenow', Math.round(pct));
+  document.getElementById('session-time-display').textContent = `合計: ${Math.floor(sessionElapsed/60)}分${sessionElapsed%60}秒経過`;
+}
+
+function beep(freq=880, duration=0.3) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.start(); osc.stop(ctx.currentTime + duration);
+  } catch(e) {}
+}
+
+function startBreathing() {
+  if(breathRunning) return;
+  breathRunning = true;
+  breathPhaseIdx = 0;
+  breathCount = breathPhases[0].duration;
+  runBreathPhase();
+}
+
+function runBreathPhase() {
+  if(!breathRunning) return;
+  const phase = breathPhases[breathPhaseIdx];
+  breathCount = phase.duration;
+  document.getElementById('breath-phase').textContent = phase.label;
+  document.getElementById('breath-instruction').textContent = phase.name + ' ― ' + phase.label;
+  const circle = document.getElementById('breath-circle');
+  circle.style.transform = `scale(${phase.scale})`;
+  if(breathPhaseIdx === 0) circle.style.background = 'linear-gradient(135deg,#c4b5fd,#818cf8)';
+  if(breathPhaseIdx === 1) circle.style.background = 'linear-gradient(135deg,#a78bfa,#6366f1)';
+  if(breathPhaseIdx === 2) circle.style.background = 'linear-gradient(135deg,#818cf8,#c4b5fd)';
+  if(breathPhaseIdx === 3) circle.style.background = 'linear-gradient(135deg,#c4b5fd,#ddd6fe)';
+  updateBoxProgress();
+  if(breathTimer) clearInterval(breathTimer);
+  breathTimer = setInterval(() => {
+    breathCount--;
+    document.getElementById('breath-count').textContent = breathCount;
+    if(breathCount <= 0) {
+      clearInterval(breathTimer);
+      breathPhaseIdx = (breathPhaseIdx + 1) % 4;
+      runBreathPhase();
+    }
+  }, 1000);
+}
+
+function updateBoxProgress() {
+  // ボックスの辺に沿った進捗アニメーション
+  const totalPerimeter = 720; // 180*4
+  const offset = totalPerimeter - (breathPhaseIdx / 4) * totalPerimeter;
+  const line = document.getElementById('box-progress-line');
+  if(line) line.style.strokeDashoffset = offset;
+}
+
+function stopBreathing() {
+  breathRunning = false;
+  if(breathTimer) clearInterval(breathTimer);
+  document.getElementById('breath-count').textContent = '4';
+  document.getElementById('breath-phase').textContent = '準備';
+  document.getElementById('breath-instruction').textContent = '開始ボタンを押してください';
+  document.getElementById('breath-circle').style.transform = 'scale(1)';
+}
+
+function startSession() {
+  isRunning = true; isPaused = false;
+  currentStageIdx = 0; stageElapsed = 0; sessionElapsed = 0;
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-pause').disabled = false;
+  document.getElementById('btn-stop').disabled = false;
+  startBreathing();
+  renderStages();
+  beep(440, 0.3);
+  sessionTimer = setInterval(() => {
+    if(isPaused) return;
+    sessionElapsed++;
+    stageElapsed++;
+    const s = stages[currentStageIdx];
+    if(stageElapsed >= s.duration) {
+      beep(660, 0.4);
+      if(currentStageIdx < stages.length - 1) {
+        currentStageIdx++;
+        stageElapsed = 0;
+        renderStages();
+      } else {
+        // セッション完了
+        completeSession();
+        return;
+      }
+    }
+    updateCurrentStageDisplay();
+    renderStages();
+  }, 1000);
+}
+
+function pauseSession() {
+  isPaused = !isPaused;
+  document.getElementById('btn-pause').textContent = isPaused ? '▶ 再開' : '⏸ 一時停止';
+  if(isPaused) stopBreathing();
+  else startBreathing();
+}
+
+function stopSession() {
+  isRunning = false; isPaused = false;
+  if(sessionTimer) clearInterval(sessionTimer);
+  stopBreathing();
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-pause').disabled = true;
+  document.getElementById('btn-stop').disabled = true;
+  document.getElementById('btn-pause').textContent = '⏸ 一時停止';
+  document.getElementById('current-stage-name').textContent = 'セッション未開始';
+  document.getElementById('stage-elapsed').textContent = '0秒';
+  document.getElementById('stage-remaining').textContent = '--';
+  document.getElementById('stage-progress-bar').style.width = '0%';
+  document.getElementById('session-time-display').textContent = '合計: 0分経過';
+  renderStages();
+}
+
+function completeSession() {
+  if(sessionTimer) clearInterval(sessionTimer);
+  stopBreathing();
+  beep(880, 0.5);
+  setTimeout(() => beep(1100, 0.5), 300);
+  setTimeout(() => beep(1320, 0.8), 600);
+  isRunning = false;
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-pause').disabled = true;
+  document.getElementById('btn-stop').disabled = true;
+  document.getElementById('current-stage-name').textContent = '🎉 セッション完了！お疲れ様でした';
+  document.getElementById('stage-progress-bar').style.width = '100%';
+  renderStages();
+}
+
+renderStages();
+</script>
+</body>
+</html>
